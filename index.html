@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Fabulous Squat Alarm (preview)</title>
+<style>
+/* One fixed 1080x1920 portrait stage, scaled to fit the device. Styled to look like a native iOS alarm app. */
+:root{
+  --sys:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;
+  --red:#ff3b30; --grey:rgba(120,120,128,.42); --green:#34c759; --card:#1c1c1e; --dim:rgba(235,235,245,.6);
+  color-scheme:dark;
+}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#stage{position:absolute;left:50%;top:50%;width:1080px;height:1920px;transform-origin:center center;font-family:var(--sys);color:#fff;overflow:hidden;background:#000;-webkit-font-smoothing:antialiased}
+.scr{position:absolute;inset:0;display:none;flex-direction:column;align-items:center}
+.scr.on{display:flex}
+button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
+button:focus-visible{outline:5px solid #fff;outline-offset:6px}
+
+/* intro (not filmed) */
+#intro{justify-content:center;gap:44px}
+#intro p{margin:0;font-size:40px;font-weight:500;color:var(--dim);text-align:center;line-height:1.45}
+#intro .go{background:#2c2c2e;border-radius:40px;padding:36px 84px;font-size:50px;font-weight:600}
+#intro .opts{display:flex;gap:32px;font-size:34px;color:var(--dim)}
+#intro .opts label{display:flex;gap:12px;align-items:center}
+#intro input{width:38px;height:38px}
+
+/* alarm: dark, blurred lock-screen look */
+#alarm{background:radial-gradient(120% 70% at 50% 34%,#2b2b2f 0%,#161618 45%,#0a0a0b 100%)}
+.alab{margin-top:560px;display:flex;align-items:center;gap:16px;font-size:62px;font-weight:600;color:rgba(255,255,255,.82)}
+.alab svg{width:58px;height:58px}
+.time{font-size:300px;font-weight:700;line-height:1;margin-top:8px;letter-spacing:-8px;font-variant-numeric:tabular-nums;text-shadow:0 0 40px rgba(255,255,255,.12)}
+.appname{font-size:34px;font-weight:600;color:rgba(255,255,255,.42);margin-top:26px}
+.pills{position:absolute;bottom:250px;display:flex;gap:40px}
+.pill{width:420px;height:150px;border-radius:75px;font-size:52px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.pill.red{background:var(--red)}
+.pill.grey{background:var(--grey);color:rgba(255,255,255,.92)}
+.pill:active{transform:scale(.96)}
+#toast{position:absolute;bottom:130px;font-size:32px;color:var(--dim);opacity:0;transition:opacity .25s}
+#toast.on{opacity:1}
+
+/* squats: app header + live camera card */
+#squat{background:#000}
+.hdr{position:absolute;top:0;left:0;right:0;height:170px;display:flex;align-items:center;justify-content:center}
+.hdr b{font-size:40px;font-weight:800;letter-spacing:1px}
+.hdr .help{position:absolute;right:58px;top:58px;width:54px;height:54px;border-radius:50%;border:4px solid rgba(255,255,255,.85);box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700}
+#cardv{position:absolute;left:56px;right:56px;top:170px;bottom:56px;border-radius:52px;overflow:hidden;background:#1a1a1a}
+#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#cnt{position:absolute;top:56px;left:0;right:0;text-align:center;font-size:150px;font-weight:700;line-height:1;letter-spacing:-2px;text-shadow:0 4px 24px rgba(0,0,0,.45);font-variant-numeric:tabular-nums}
+#status{position:absolute;top:240px;left:50%;transform:translateX(-50%);white-space:nowrap;background:rgba(0,0,0,.5);border-radius:24px;padding:10px 24px;font-size:28px;font-weight:600;color:rgba(255,255,255,.9)}
+#squat.nocam #cardv{background:#151517}
+
+/* done: dark, minimal */
+#done{background:#0e0e10}
+.chk{margin-top:640px;position:relative;width:170px;height:170px;border-radius:50%;background:var(--green);display:flex;align-items:center;justify-content:center}
+.chk svg{width:104px;height:104px}
+.spark{position:absolute;right:-26px;top:-30px;width:56px;height:56px}
+.dt{font-size:56px;font-weight:700;margin-top:56px}
+.ds{font-size:32px;font-weight:500;margin-top:18px;color:var(--dim);text-align:center;line-height:1.4;width:720px}
+.stats{margin-top:56px;width:880px;background:var(--card);border-radius:28px;display:flex;padding:30px 0}
+.stats div{flex:1;text-align:center}
+.stats span{display:block;font-size:24px;font-weight:600;letter-spacing:2px;color:rgba(235,235,245,.5)}
+.stats b{display:block;font-size:38px;font-weight:700;margin-top:10px}
+.cta{position:absolute;bottom:70px;width:968px;height:128px;border-radius:28px;background:#2f6a3d;color:rgba(255,255,255,.82);font-size:42px;font-weight:600;display:flex;align-items:center;justify-content:center}
+</style></head><body>
+<div id="stage">
+
+  <section id="intro" class="scr on" aria-label="Start">
+    <p>Fabulous squat alarm · preview<br>Prop this screen up, then tap to start.<br>The alarm rings after 3 seconds.</p>
+    <button id="go" class="go" type="button">Tap to start</button>
+    <div class="opts">
+      <label><input id="devtime" type="checkbox"> Use my clock time</label>
+      <label><input id="mute" type="checkbox"> No sound</label>
+    </div>
+  </section>
+
+  <section id="black" class="scr" style="background:#000" aria-hidden="true"></section>
+
+  <section id="alarm" class="scr" aria-label="Alarm">
+    <div class="alab"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 9.2V13l2.6 1.6M4.2 6.2l3-2.4M19.8 6.2l-3-2.4M7.2 19.2l-1.6 1.8M16.8 19.2l1.6 1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Alarm</div>
+    <div class="time" id="clock">7:07</div>
+    <div class="appname">Fabulous</div>
+    <div class="pills">
+      <button id="startbtn" class="pill red" type="button">Start Squats</button>
+      <button id="stopbtn" class="pill grey" type="button">Stop</button>
+    </div>
+    <div id="toast">Do your <span class="nreps">15</span> squats to turn it off</div>
+  </section>
+
+  <section id="squat" class="scr" aria-label="Squats">
+    <div class="hdr"><b>FABULOUS</b><div class="help">?</div></div>
+    <div id="cardv">
+      <video id="cam" playsinline muted autoplay></video>
+      <canvas id="ov" width="968" height="1694"></canvas>
+      <div id="cnt">0/15</div>
+      <div id="status">Starting camera…</div>
+    </div>
+  </section>
+
+  <section id="done" class="scr" aria-label="Alarm off">
+    <div class="hdr"><b>FABULOUS</b></div>
+    <div class="chk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z" fill="#ffd60a"/></svg></div>
+    <div class="dt">Alarm turned off!</div>
+    <div class="ds">Your alarm is now off. You're wide awake and ready to win the day.</div>
+    <div class="stats"><div><span>WORKOUT</span><b id="sreps">15 Reps</b></div><div><span>TIME TAKEN</span><b id="stime">0:15s</b></div></div>
+    <button id="again" class="cta" type="button">Start My Day</button>
+  </section>
+</div>
+
+<script type="module">
+const Q = new URLSearchParams(location.search);
+const TARGET = Math.max(1, Math.min(50, parseInt(Q.get('reps') || '15', 10) || 15));
+const FAKE = Q.get('fake');            /* test only: play a video file instead of the camera */
+const AUTO = Q.has('auto');            /* test only: run the flow without taps */
+document.querySelectorAll('.nreps').forEach(e => e.textContent = TARGET);
+const $ = id => document.getElementById(id);
+$('cnt').textContent = '0/' + TARGET;
+const CW = 968, CH = 1694;              /* camera card size on the stage */
+
+function fit(){ const s = Math.min(innerWidth/1080, innerHeight/1920); $('stage').style.transform = `translate(-50%,-50%) scale(${s})`; }
+addEventListener('resize', fit); fit();
+function show(id){ document.querySelectorAll('.scr').forEach(e => e.classList.toggle('on', e.id === id)); }
+
+/* sounds, made with Web Audio so nothing loads */
+let AC = null, alarmTimer = null;
+const muted = () => $('mute').checked;
+function tone(f, t0, dur, type='square', vol=.2){
+  if (!AC || muted()) return;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = f; o.connect(g); g.connect(AC.destination);
+  const t = AC.currentTime + t0;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t+.01); g.gain.exponentialRampToValueAtTime(.0001, t+dur);
+  o.start(t); o.stop(t+dur+.02);
+}
+function ring(){ for (let i=0;i<4;i++){ tone(988, i*.16, .12); } }
+function startAlarm(){ stopAlarm(); ring(); alarmTimer = setInterval(ring, 1000); }
+function stopAlarm(){ clearInterval(alarmTimer); alarmTimer = null; }
+function tick(){ tone(1320, 0, .09, 'sine', .28); }
+function chime(){ [784, 988, 1175, 1568].forEach((f,i) => tone(f, i*.12, .5, 'sine', .22)); }
+
+function setClock(){
+  if ($('devtime').checked){ const d = new Date(), h = d.getHours()%12 || 12; $('clock').textContent = `${h}:${String(d.getMinutes()).padStart(2,'0')}`; }
+  else $('clock').textContent = '7:07';
+}
+
+let wake = null;
+function begin(){
+  show('black');
+  setTimeout(() => { setClock(); show('alarm'); startAlarm(); if (AUTO) setTimeout(startSquats, 3000); }, 3000);
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume().catch(() => {}); } catch {}
+  if (!AUTO){ try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch {} }
+  try { navigator.wakeLock?.request('screen').then(w => wake = w).catch(() => {}); } catch {}
+}
+$('go').addEventListener('click', begin);
+if (AUTO) setTimeout(begin, 300);
+
+$('stopbtn').addEventListener('click', () => { const t = $('toast'); t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 1800); });
+
+let reps = 0, finished = false, t0 = 0;
+function addRep(){
+  if (finished) return;
+  reps = Math.min(TARGET, reps + 1); tick();
+  $('cnt').textContent = reps + '/' + TARGET;
+  if (reps >= TARGET) finish();
+}
+function finish(){
+  finished = true; stopAlarm();
+  setTimeout(() => {
+    stopCam();
+    const s = Math.max(1, Math.round((performance.now() - t0)/1000));
+    $('sreps').textContent = `${TARGET} Reps`;
+    $('stime').textContent = s < 60 ? `0:${String(s).padStart(2,'0')}s` : `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+    show('done'); chime();
+  }, 500);
+}
+
+async function startSquats(){
+  startAlarm();                 /* keeps ringing until the last rep, like the source */
+  reps = 0; finished = false; t0 = performance.now();
+  $('cnt').textContent = '0/' + TARGET;
+  show('squat');
+  await startCam();
+}
+$('startbtn').addEventListener('click', startSquats);
+$('cardv').addEventListener('pointerdown', addRep);   /* tap adds a rep if tracking misses */
+$('again').addEventListener('click', () => show('intro'));
+
+/* camera + pose */
+let stream = null, landmarker = null, running = false;
+const video = $('cam'), cv = $('ov'), ctx = cv.getContext('2d');
+function stopCam(){ running = false; stream?.getTracks().forEach(t => t.stop()); stream = null; if (FAKE) video.pause(); ctx.clearRect(0,0,CW,CH); }
+
+async function startCam(){
+  const st = $('status');
+  try {
+    if (FAKE){ video.src = FAKE; video.loop = true; await video.play(); }
+    else {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 1280 } }, audio: false });
+      video.srcObject = stream; await video.play();
+    }
+    $('squat').classList.remove('nocam');
+  } catch (e) {
+    $('squat').classList.add('nocam');
+    st.textContent = 'Camera is off. Tap once for each squat.';
+    return;
+  }
+  st.textContent = 'Loading…';
+  try {
+    if (!landmarker){
+      const V = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+      const fs = await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+      landmarker = await V.PoseLandmarker.createFromOptions(fs, {
+        baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task', delegate: 'GPU' },
+        runningMode: 'VIDEO', numPoses: 1 });
+    }
+    st.textContent = 'Keep your whole body in the frame';
+    down = false; smooth = hipS = standHip = standLeg = null;
+    running = true; loop();
+  } catch (e) {
+    st.textContent = 'Tap once for each squat';
+  }
+}
+
+/* landmark (normalised to the video) onto the mirrored, cover-fitted camera card */
+function mapper(){
+  const vw = video.videoWidth || 720, vh = video.videoHeight || 1280;
+  const s = Math.max(CW/vw, CH/vh), dw = vw*s, dh = vh*s, ox = (CW-dw)/2, oy = (CH-dh)/2;
+  return p => [CW - (ox + p.x*dw), oy + p.y*dh];
+}
+/* limbs as lines, torso as a box, like the source */
+const LIMBS = [[11,13],[13,15],[12,14],[14,16],[23,25],[25,27],[24,26],[26,28],[27,31],[28,32]];
+function angle(a,b,c){ const ab=[a.x-b.x,a.y-b.y], cb=[c.x-b.x,c.y-b.y]; const d=(ab[0]*cb[0]+ab[1]*cb[1])/(Math.hypot(...ab)*Math.hypot(...cb)||1); return Math.acos(Math.max(-1,Math.min(1,d)))*180/Math.PI; }
+const ok = p => (p.visibility ?? 1) >= .4;
+
+let down = false, lastTs = -1, smooth = null, hipS = null, standHip = null, standLeg = null;
+function loop(){
+  if (!running) return;
+  const now = performance.now();
+  if (video.readyState >= 2 && now !== lastTs){
+    lastTs = now;
+    const res = landmarker.detectForVideo(video, now);
+    ctx.clearRect(0,0,CW,CH);
+    const lm = res.landmarks?.[0];
+    if (lm){
+      const m = mapper();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(255,255,255,.96)'; ctx.lineWidth = 6;
+      ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 6;
+      if ([11,12,24,23].every(i => ok(lm[i]))){ ctx.beginPath(); [11,12,24,23].forEach((i,j) => { const [x,y] = m(lm[i]); j ? ctx.lineTo(x,y) : ctx.moveTo(x,y); }); ctx.closePath(); ctx.stroke(); }
+      for (const [a,b] of LIMBS){ if (!ok(lm[a]) || !ok(lm[b])) continue; const [x1,y1]=m(lm[a]), [x2,y2]=m(lm[b]); ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); }
+      ctx.shadowBlur = 0;
+      /* squat counting: knee angle or hip drop, with hysteresis */
+      const L = [lm[23],lm[25],lm[27]], R = [lm[24],lm[26],lm[28]];
+      const vis = s => s.every(p => (p.visibility ?? 1) > .5);
+      const ks = []; if (vis(L)) ks.push(angle(...L)); if (vis(R)) ks.push(angle(...R));
+      const hipY = (lm[23].y + lm[24].y)/2, ankY = (lm[27].y + lm[28].y)/2;
+      const legLen = Math.max(.05, ankY - hipY);
+      if (ks.length || vis([lm[23],lm[24]])){
+        const k = ks.length ? ks.reduce((a,b)=>a+b,0)/ks.length : 180;
+        smooth = smooth == null ? k : smooth*.6 + k*.4;
+        hipS = hipS == null ? hipY : hipS*.6 + hipY*.4;
+        if (standLeg == null || (!down && legLen > standLeg)) standLeg = legLen;
+        if (standHip == null || (!down && hipS < standHip)) standHip = hipS;
+        if (!down) standHip += (hipS - standHip) * .02;
+        const drop = (hipS - standHip) / standLeg;
+        if (!down && (smooth < 125 || drop > .16)) down = true;
+        else if (down && smooth > 138 && drop < .08){ down = false; addRep(); }
+        $('status').textContent = 'Keep your whole body in the frame';
+      } else $('status').textContent = 'Step back so your legs are in view';
+    }
+  }
+  requestAnimationFrame(loop);
+}
+</script>
+</body></html>
