@@ -131,11 +131,11 @@ $('stopbtn').addEventListener('click', () => { const t = $('toast'); t.classList
 /* passcode dodge: tapping "slide to stop" opens the keypad; after 4 digits an absurd lock screen, then back to the alarm */
 const pad = $('pad'); ['1','2','3','4','5','6','7','8','9','','0',''].forEach(k => { const b = document.createElement('button'); b.textContent = k; if (!k) b.style.visibility = 'hidden'; b.onclick = () => passKey(); pad.appendChild(b); });
 let pn = 0;
-function openPass(){ pn = 0; document.querySelectorAll('.dots i').forEach(i => i.classList.remove('f')); show('pass'); }
+function openPass(){ pn = 0; document.querySelectorAll('.dots i').forEach(i => i.classList.remove('f')); if (C.alarm.unlock === 'touchid'){ $('pass').querySelector('h3').textContent = 'Touch ID to Open Fabulous'; $('pass').querySelector('.dots').style.display='none'; $('pad').innerHTML = '<button id="fp" style="grid-column:2;font-size:120px">◉</button>'; $('fp').onclick = () => { beep(900,.05,.12); later(absurd, 300); }; } show('pass'); }
 function passKey(){ beep(900,.05,.12); pn++; document.querySelectorAll('.dots i').forEach((i,j) => i.classList.toggle('f', j < pn)); if (pn >= 4) later(absurd, 250); }
-function absurd(){ const a = C.alarm.absurd; if (!a){ show('alarm'); return; } $('absurdtxt').innerHTML = a.text; $('absurdsub').textContent = a.sub || ''; if (a.bg) $('absurd').style.background = a.bg; show('absurd'); later(() => show('alarm'), a.ms || 2200); }
+function absurd(){ const a = C.alarm.absurd; if (!a){ show('alarm'); return; } $('absurdtxt').innerHTML = a.text; $('absurdsub').textContent = a.sub || ''; if (a.bg) $('absurd').style.background = a.bg; show('absurd'); later(() => { if (C.alarm.unlockTo === 'mission') startMission(); else show('alarm'); }, a.ms || 2200); }
 $('slide').addEventListener('click', openPass); $('clock').addEventListener('click', openPass);
-function autoAlarm(){ const A = C.auto || {}; let t = A.ring || 2500; if (C.alarm.absurd && A.pass !== false){ later(openPass, t); for (let i=0;i<4;i++) later(passKey, t + 500 + i*280); t += 500 + 4*280 + 250 + (C.alarm.absurd.ms||2200) + 900; } later(startMission, t); }
+function autoAlarm(){ const A = C.auto || {}; let t = A.ring || 2500; if (C.alarm.absurd && A.pass !== false){ later(openPass, t); if (C.alarm.unlock === 'touchid'){ later(() => $('fp')?.click(), t + 700); t += 700 + 300 + (C.alarm.absurd.ms||2200); } else { for (let i=0;i<4;i++) later(passKey, t + 500 + i*280); t += 500 + 4*280 + 250 + (C.alarm.absurd.ms||2200); } if (C.alarm.unlockTo === 'mission') return; t += 900; } later(startMission, t); }
 $('startbtn').addEventListener('click', startMission);
 $('again').addEventListener('click', () => location.reload());
 /* missions */
@@ -210,7 +210,7 @@ const RUN = {
     rec.onend = () => { if (i < W.length && step >= 0) try { rec.start(); } catch {} };
     try { rec.start(); } catch {} },
   /* show / photograph an object (COCO classes via MediaPipe); hidden tap when the class is not detectable */
-  async find(s){ html(`<div id="objname">${s.object}</div><div id="target"></div><div id="status">${s.hint||'Find this'}</div>`);
+  async find(s){ if (s.shuffle && !s._sh){ s._sh = 1; html(`<div id="objname" style="top:600px"></div><div id="status" style="top:760px">Finding your object…</div>`); s.shuffle.forEach((n,i) => later(() => { if ($('objname')) $('objname').textContent = n; }, i*320)); later(() => RUN.find(s), s.shuffle.length*320 + 400); return; } s._sh = 0; html(`<div id="objname">${s.object}</div><div id="target"></div><div id="status">${s.hint||'Find this'}</div>`);
     const hit = () => { if (!$('target')) return; $('target').classList.add('hit'); $('status').textContent = s.analyzing || ('Analyzing ' + s.object + '…'); beep(); later(next, 1600); adv = null; };
     adv = hit; if (AUTO){ later(hit, s.autoMs||3500); return; }
     if (!(await startCam('environment'))){ $('status').textContent = 'Camera is off. Tap the top right when it is in the square.'; return; }
@@ -220,7 +220,7 @@ const RUN = {
         let found = false; for (const d of r.detections||[]){ const c = d.categories?.[0]; if (!c) continue; const b = d.boundingBox; if (s.classes.includes(c.categoryName)){ found = true; ctx.strokeStyle='#34c759'; ctx.lineWidth=6; const [x1,y1] = m({x:b.originX/(video.videoWidth||1), y:b.originY/(video.videoHeight||1)}); const [x2,y2] = m({x:(b.originX+b.width)/(video.videoWidth||1), y:(b.originY+b.height)/(video.videoHeight||1)}); ctx.strokeRect(Math.min(x1,x2), y1, Math.abs(x2-x1), y2-y1); } }
         seen = found ? seen+1 : 0; if (seen > 8){ running = false; hit(); return; } requestAnimationFrame(loop); }; loop(); } catch { $('status').textContent = 'Tap the top right when it is in the square'; } },
   /* flappy-style tap game: pass N pipes */
-  async game(s){ const N = s.target||10; html(`<canvas id="game" width="968" height="1684"></canvas><div id="big" style="top:auto;bottom:80px;font-size:90px">0/${N}</div>`);
+  async game(s){ const N = s.target||10; html(`<canvas id="game" width="968" height="1684"></canvas><div id="prompt" style="top:60px;font-size:40px;color:#123">${s.title||'Tap through the pipes to turn off your alarm'}</div><div id="big" style="top:auto;bottom:80px;font-size:90px">0/${N}</div>`);
     const g = $('game').getContext('2d'); let y = 800, vy = 0, x = 0, passed = 0, alive = true, pipes = [];
     for (let i=0;i<N+2;i++) pipes.push({ x: 1100 + i*520, gap: 600 + ((i*397)%600) });
     const flap = () => { vy = -22; beep(1500,.03,.08); };
@@ -242,6 +242,8 @@ const RUN = {
     if (AUTO){ [...ans].forEach((ch,i) => later(() => { t += ch; $('typed').textContent = t; }, 900 + i*500)); later(adv, 900 + ans.length*500 + 400); } },
   /* message / interstitial card (e.g. "Wake up right now", "Go to the sink") */
   async card(s){ html(`<div id="prompt" style="top:700px;font-size:84px">${s.text}</div>`); adv = next; later(next, s.ms||1800); },
+  /* in-app wake-up screen: 'Time to Wake Up!' + Start Mission */
+  async intro(s){ html(`<div id="prompt" style="top:520px;font-size:110px">☀️</div><div id="prompt" style="top:720px">${s.text||'Time to Wake Up!'}</div><div id="sub" style="top:860px">${s.sub||''}</div><button id="ibtn" class="pill red" style="position:absolute;bottom:120px;left:50%;transform:translateX(-50%)">${s.button||'Start Mission'}</button>`); $('ibtn').onclick = next; adv = next; if (AUTO) later(next, s.ms||1800); },
   /* coaching or anything detection can't judge: hidden tap only */
   async tap(s){ html(`<div id="prompt">${s.text||''}</div><div id="sub">${s.sub||''}</div>`); adv = next; if (AUTO) later(next, s.autoMs||4000); }
 };
