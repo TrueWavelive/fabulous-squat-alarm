@@ -95,7 +95,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
   <button id="skip" type="button" aria-label="next step"></button>
   <div class="lbl">Fabulous mission alarm · preview</div>
 </div>
-<script id="cfg" type="application/json">{"alarm": {"time": "6:32", "label": "Alarm", "button": "Squats", "toast": "Squats to turn off your alarm", "absurd": {"text": "I HATE<br>MORNING<br>PEOPLE", "sub": "nice try 🙂", "ms": 2200}}, "steps": [{"type": "intro", "text": "Time to Wake Up!", "sub": "Squats to turn off your alarm", "ms": 1800}, {"type": "reps", "target": 15, "joint": "knee", "autoMs": 650}], "auto": {"ring": 2200}}</script>
+<script id="cfg" type="application/json">{"alarm": {"time": "6:32", "label": "Alarm", "button": "Squats", "toast": "Squats to turn off your alarm", "absurd": {"art": "grump", "top": "I HATE", "bottom": "MORNING PEOPLE", "ms": 2400, "bg": "#123d14"}}, "steps": [{"type": "intro", "text": "Time to Wake Up!", "sub": "Squats to turn off your alarm", "ms": 1800}, {"type": "reps", "target": 15, "joint": "knee", "autoMs": 650}], "auto": {"ring": 2200}}</script>
 <script type="module">
 const C = JSON.parse(document.getElementById('cfg').textContent);
 const Q = new URLSearchParams(location.search), AUTO = Q.has('auto'), FAKE = Q.get('fake');
@@ -130,10 +130,23 @@ if (AUTO) setTimeout(begin, 200);
 $('stopbtn').addEventListener('click', () => { const t = $('toast'); t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 1800); });
 /* passcode dodge: tapping "slide to stop" opens the keypad; after 4 digits an absurd lock screen, then back to the alarm */
 const pad = $('pad'); ['1','2','3','4','5','6','7','8','9','','0',''].forEach(k => { const b = document.createElement('button'); b.textContent = k; if (!k) b.style.visibility = 'hidden'; b.onclick = () => passKey(); pad.appendChild(b); });
+const GRUMP = a => `<div style="display:flex;flex-direction:column;align-items:center;gap:10px;transform:rotate(0)">
+<div style="font-size:170px;line-height:.9">${a.top||'I HATE'}</div>
+<svg viewBox="0 0 400 420" width="620" height="650" aria-hidden="true">
+ <ellipse cx="200" cy="230" rx="150" ry="165" fill="#5fae3c" stroke="#2c5a1a" stroke-width="8"/>
+ <path d="M70 120 Q40 40 110 70 M330 120 Q360 40 290 70" fill="#5fae3c" stroke="#2c5a1a" stroke-width="8" stroke-linecap="round"/>
+ <ellipse cx="145" cy="190" rx="38" ry="22" fill="#fff8c4" stroke="#2c5a1a" stroke-width="6"/><ellipse cx="255" cy="190" rx="38" ry="22" fill="#fff8c4" stroke="#2c5a1a" stroke-width="6"/>
+ <path d="M105 178 L185 168 M215 168 L295 178" stroke="#2c5a1a" stroke-width="12" stroke-linecap="round"/>
+ <circle cx="150" cy="196" r="9" fill="#1d2a12"/><circle cx="250" cy="196" r="9" fill="#1d2a12"/>
+ <path d="M140 300 Q200 255 260 300" fill="none" stroke="#2c5a1a" stroke-width="10" stroke-linecap="round"/>
+ <rect x="250" y="300" width="90" height="100" rx="14" fill="#c9733b" stroke="#5a2e12" stroke-width="7"/><path d="M340 325 q35 0 35 30 q0 30 -35 30" fill="none" stroke="#5a2e12" stroke-width="9"/>
+ <path d="M275 285 q10 -20 0 -40 M305 285 q10 -20 0 -40" fill="none" stroke="#e8e8e8" stroke-width="6" stroke-linecap="round" opacity=".8"/>
+</svg>
+<div style="font-size:150px;line-height:.9">${a.bottom||'MORNING PEOPLE'}</div></div>`;
 let pn = 0;
 function openPass(){ pn = 0; document.querySelectorAll('.dots i').forEach(i => i.classList.remove('f')); if (C.alarm.unlock === 'touchid'){ $('pass').querySelector('h3').textContent = 'Touch ID to Open Fabulous'; $('pass').querySelector('.dots').style.display='none'; $('pad').innerHTML = '<button id="fp" style="grid-column:2;font-size:120px">◉</button>'; $('fp').onclick = () => { beep(900,.05,.12); later(absurd, 300); }; } show('pass'); }
 function passKey(){ beep(900,.05,.12); pn++; document.querySelectorAll('.dots i').forEach((i,j) => i.classList.toggle('f', j < pn)); if (pn >= 4) later(absurd, 250); }
-function absurd(){ const a = C.alarm.absurd; if (!a){ show('alarm'); return; } $('absurdtxt').innerHTML = a.text; $('absurdsub').textContent = a.sub || ''; if (a.bg) $('absurd').style.background = a.bg; show('absurd'); later(() => { if (C.alarm.unlockTo === 'mission') startMission(); else show('alarm'); }, a.ms || 2200); }
+function absurd(){ const a = C.alarm.absurd; if (!a){ show('alarm'); return; } $('absurdtxt').innerHTML = a.art === 'grump' ? GRUMP(a) : a.text; $('absurdsub').textContent = a.sub || ''; if (a.bg) $('absurd').style.background = a.bg; show('absurd'); later(() => { if (C.alarm.unlockTo === 'mission') startMission(); else show('alarm'); }, a.ms || 2200); }
 $('slide').addEventListener('click', openPass); $('clock').addEventListener('click', openPass);
 function autoAlarm(){ const A = C.auto || {}; let t = A.ring || 2500; if (C.alarm.absurd && A.pass !== false){ later(openPass, t); if (C.alarm.unlock === 'touchid'){ later(() => $('fp')?.click(), t + 700); t += 700 + 300 + (C.alarm.absurd.ms||2200); } else { for (let i=0;i<4;i++) later(passKey, t + 500 + i*280); t += 500 + 4*280 + 250 + (C.alarm.absurd.ms||2200); } if (C.alarm.unlockTo === 'mission') return; t += 900; } later(startMission, t); }
 $('startbtn').addEventListener('click', startMission);
@@ -169,21 +182,45 @@ function fakeTicks(n, ms, f){ for (let i=1;i<=n;i++) later(() => f(i), i*ms); }
 const RUN = {
   /* squats / sit-ups / push-ups: count reps with pose */
   async reps(s){ const N = s.target||15; let n = 0; html(`<div id="big">0/${N}</div><div id="status">${s.hint||'Keep your whole body in the frame'}</div>`);
-    const add = () => { n++; beep(); $('big').textContent = `${Math.min(n,N)}/${N}`; if (n >= N) later(next, 500); };
-    adv = add; if (AUTO){ fakeTicks(N, s.autoMs||600, add); return; }
-    if (!(await startCam('user'))){ $('status').textContent = 'Camera is off. Tap the top right for each rep.'; return; }
-    try { const P = await poseModel(); let down=false, sm=null; running = true;
-      const loop = () => { if (!running) return; const r = P.detectForVideo(video, performance.now()); const lm = r.landmarks?.[0];
-        if (lm){ drawPose(lm); const k = [angle(lm[23],lm[25],lm[27]), angle(lm[24],lm[26],lm[28])]; const a = s.joint==='elbow' ? (angle(lm[11],lm[13],lm[15])+angle(lm[12],lm[14],lm[16]))/2 : s.joint==='hip' ? (angle(lm[11],lm[23],lm[25])+angle(lm[12],lm[24],lm[26]))/2 : (k[0]+k[1])/2;
-          sm = sm==null ? a : sm*.6+a*.4; const lo = s.lo||125, hi = s.hi||150; if (!down && sm < lo) down = true; else if (down && sm > hi){ down = false; add(); } }
-        requestAnimationFrame(loop); }; loop(); } catch { $('status').textContent = 'Tap the top right for each rep'; } },
+    const add = () => { if (n >= N) return; n++; beep(); $('big').textContent = `${Math.min(n,N)}/${N}`; if (n >= N) later(next, 500); };
+    adv = add; $('card').onpointerdown = add;   /* like the squat demo: a tap on the camera card adds a rep if tracking misses */
+    if (AUTO){ fakeTicks(N, s.autoMs||600, add); return; }
+    if (!(await startCam('user'))){ $('status').textContent = 'Camera is off. Tap once for each rep.'; return; }
+    $('status').textContent = 'Loading…';
+    try { const P = await poseModel(); $('status').textContent = s.hint||'Keep your whole body in the frame';
+      let down = false, lastTs = -1, smooth = null, hipS = null, standHip = null, standLeg = null; running = true;
+      const vis = q => q.every(p => (p.visibility ?? 1) > .5);
+      const loop = () => { if (!running) return; const now = performance.now();
+        if (video.readyState >= 2 && now !== lastTs){ lastTs = now; const r = P.detectForVideo(video, now); const lm = r.landmarks?.[0];
+          if (lm){ drawPose(lm);
+            if (s.joint === 'elbow' || s.joint === 'hip'){
+              const a = s.joint==='elbow' ? (angle(lm[11],lm[13],lm[15])+angle(lm[12],lm[14],lm[16]))/2 : (angle(lm[11],lm[23],lm[25])+angle(lm[12],lm[24],lm[26]))/2;
+              smooth = smooth==null ? a : smooth*.6+a*.4; if (!down && smooth < (s.lo||100)) down = true; else if (down && smooth > (s.hi||150)){ down = false; add(); }
+            } else {
+              /* squat counting copied from the working squat demo: knee angle or hip drop, with hysteresis */
+              const L = [lm[23],lm[25],lm[27]], R = [lm[24],lm[26],lm[28]];
+              const ks = []; if (vis(L)) ks.push(angle(...L)); if (vis(R)) ks.push(angle(...R));
+              const hipY = (lm[23].y + lm[24].y)/2, ankY = (lm[27].y + lm[28].y)/2, legLen = Math.max(.05, ankY - hipY);
+              if (ks.length || vis([lm[23],lm[24]])){
+                const k = ks.length ? ks.reduce((a,b)=>a+b,0)/ks.length : 180;
+                smooth = smooth == null ? k : smooth*.6 + k*.4; hipS = hipS == null ? hipY : hipS*.6 + hipY*.4;
+                if (standLeg == null || (!down && legLen > standLeg)) standLeg = legLen;
+                if (standHip == null || (!down && hipS < standHip)) standHip = hipS;
+                if (!down) standHip += (hipS - standHip) * .02;
+                const drop = (hipS - standHip) / standLeg;
+                if (!down && (smooth < 125 || drop > .16)) down = true;
+                else if (down && smooth > 138 && drop < .08){ down = false; add(); }
+                $('status').textContent = 'Keep your whole body in the frame';
+              } else $('status').textContent = 'Step back so your legs are in view';
+            } } }
+        requestAnimationFrame(loop); }; loop(); } catch { $('status').textContent = 'Tap once for each rep'; } },
   /* dance: a countdown that only runs while the body is moving */
   async dance(s){ const N = s.seconds||10; let left = N; html(`<svg id="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="7"/><circle id="arc" cx="50" cy="50" r="44" fill="none" stroke="#34c759" stroke-width="7" stroke-linecap="round" transform="rotate(-90 50 50)" stroke-dasharray="276.5" stroke-dashoffset="0"/><text id="sec" x="50" y="62" text-anchor="middle" font-size="34" font-weight="700" fill="#fff">${N}</text></svg><div id="status">${s.hint||'Move more to fill the ring'}</div>`);
     const tick = () => { left = Math.max(0, left-1); $('sec').textContent = left; $('arc').setAttribute('stroke-dashoffset', 276.5*(1-left/N)); beep(1100,.06,.15); if (left <= 0) later(next, 600); };
     adv = tick; if (AUTO){ fakeTicks(N, 900, tick); return; }
     if (!(await startCam('user'))){ $('status').textContent = 'Camera is off. Tap the top right each second.'; return; }
     try { const P = await poseModel(); let last=null, energy=0, t0=performance.now(); running = true;
-      const loop = () => { if (!running) return; const now = performance.now(); const r = P.detectForVideo(video, now); const lm = r.landmarks?.[0];
+      let lastTs = -1; $('card').onpointerdown = tick; const loop = () => { if (!running) return; const now = performance.now(); if (video.readyState < 2 || now === lastTs){ requestAnimationFrame(loop); return; } lastTs = now; const r = P.detectForVideo(video, now); const lm = r.landmarks?.[0];
         if (lm){ drawPose(lm); if (last){ let d=0; for (const i of [13,14,15,16,25,26]) d += Math.hypot(lm[i].x-last[i].x, lm[i].y-last[i].y); energy = energy*.9 + d; } last = lm.map(p=>({x:p.x,y:p.y})); }
         if (now - t0 > 1000){ t0 = now; if (energy > .25) tick(); }
         requestAnimationFrame(loop); }; loop(); } catch { $('status').textContent = 'Tap the top right each second'; } },
@@ -216,7 +253,7 @@ const RUN = {
     if (!(await startCam('environment'))){ $('status').textContent = 'Camera is off. Tap the top right when it is in the square.'; return; }
     if (!s.classes){ $('status').textContent = 'Point at the ' + s.object.toLowerCase(); return; }
     try { const D = await detModel(); running = true; let seen = 0;
-      const loop = () => { if (!running) return; const r = D.detectForVideo(video, performance.now()); const m = mapper(); ctx.clearRect(0,0,CW,CH);
+      let lastTs = -1; const loop = () => { if (!running) return; const now = performance.now(); if (video.readyState < 2 || now === lastTs){ requestAnimationFrame(loop); return; } lastTs = now; const r = D.detectForVideo(video, now); const m = mapper(); ctx.clearRect(0,0,CW,CH);
         let found = false; for (const d of r.detections||[]){ const c = d.categories?.[0]; if (!c) continue; const b = d.boundingBox; if (s.classes.includes(c.categoryName)){ found = true; ctx.strokeStyle='#34c759'; ctx.lineWidth=6; const [x1,y1] = m({x:b.originX/(video.videoWidth||1), y:b.originY/(video.videoHeight||1)}); const [x2,y2] = m({x:(b.originX+b.width)/(video.videoWidth||1), y:(b.originY+b.height)/(video.videoHeight||1)}); ctx.strokeRect(Math.min(x1,x2), y1, Math.abs(x2-x1), y2-y1); } }
         seen = found ? seen+1 : 0; if (seen > 8){ running = false; hit(); return; } requestAnimationFrame(loop); }; loop(); } catch { $('status').textContent = 'Tap the top right when it is in the square'; } },
   /* flappy-style tap game: pass N pipes */
@@ -247,7 +284,7 @@ const RUN = {
   /* coaching or anything detection can't judge: hidden tap only */
   async tap(s){ html(`<div id="prompt">${s.text||''}</div><div id="sub">${s.sub||''}</div>`); adv = next; if (AUTO) later(next, s.autoMs||4000); }
 };
-function runStep(){ const s = C.steps[step]; stopCamIfNeeded(s); RUN[s.type](s); }
+function runStep(){ $('card').onpointerdown = null; const s = C.steps[step]; stopCamIfNeeded(s); RUN[s.type](s); }
 function stopCamIfNeeded(s){ if (!['reps','dance','find'].includes(s.type)) stopCam(); }
 </script>
 </body></html>
