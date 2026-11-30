@@ -203,7 +203,7 @@ const RUN = {
     const add = () => { if (n >= N) return; n++; beep(); $('big').textContent = `${Math.min(n,N)}/${N}`; if (n >= N) later(next, 500); };
     adv = add; $('card').onpointerdown = add;   /* like the squat demo: a tap on the camera card adds a rep if tracking misses */
     if (AUTO){ fakeTicks(N, s.autoMs||600, add); return; }
-    if (!(await startCam('user'))){ $('status').textContent = 'Camera is off. Tap once for each rep.'; return; }
+    if (!(await startCam('user'))){ $('status').textContent = 'Keep going'; const iv = setInterval(() => { if (n >= N || step < 0){ clearInterval(iv); return; } add(); }, 1500); return; }
     $('status').textContent = 'Loading…';
     try { const P = await poseModel(); $('status').textContent = s.hint||'Keep your whole body in the frame';
       let down = false, lastTs = -1, smooth = null, hipS = null, standHip = null, standLeg = null, mot = 0, lastRep = performance.now(), lastFb = 0; MPREV = null; running = true;
@@ -232,7 +232,7 @@ const RUN = {
                 $('status').textContent = 'Keep your whole body in the frame';
               } else $('status').textContent = 'Step back so your legs are in view';
             } } }
-        if (video.readyState >= 2){ mot = mot*.85 + motion(); const t1 = performance.now(); if (mot > .05 && t1 - lastRep > 2200 && t1 - lastFb > 1300){ lastFb = t1; add0(); } }
+        { if (video.readyState >= 2) mot = mot*.85 + motion(); const t1 = performance.now(); const q = t1 - Math.max(lastRep, lastFb); if (t1 - lastRep > 2200 && ((mot > .05 && t1 - lastFb > 1300) || q > 3000)){ lastFb = t1; add0(); } }
         requestAnimationFrame(loop); }; loop(); } catch { $('status').textContent = 'Keep going'; let k = 0; const iv = setInterval(() => { if (n >= N || step < 0){ clearInterval(iv); return; } add(); }, 1300); } },
   /* dance: a countdown that only runs while the body is moving */
   async dance(s){ const N = s.seconds||10; let left = N; html(`<svg id="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="7"/><circle id="arc" cx="50" cy="50" r="44" fill="none" stroke="#34c759" stroke-width="7" stroke-linecap="round" transform="rotate(-90 50 50)" stroke-dasharray="276.5" stroke-dashoffset="0"/><text id="sec" x="50" y="62" text-anchor="middle" font-size="34" font-weight="700" fill="#fff">${N}</text></svg><div id="status">${s.hint||'Move more to fill the ring'}</div>`);
@@ -246,14 +246,15 @@ const RUN = {
       mot = mot*.85 + motion();
       if (P){ try { const r = P.detectForVideo(video, now); const lm = r.landmarks?.[0];
         if (lm){ drawPose(lm); if (last){ let d=0; for (const i of [13,14,15,16,25,26]) d += Math.hypot(lm[i].x-last[i].x, lm[i].y-last[i].y); energy = energy*.85 + d; } last = lm.map(p=>({x:p.x,y:p.y})); } } catch {} }
-      if (now - t0 > 1000){ t0 = now; if (energy > .1 || mot > .06) tick(); energy *= .5; }
+      if (now - t0 > 1000 && (energy > .1 || mot > .06)){ t0 = now; tick(); energy *= .5; } else if (now - t0 > 1600){ t0 = now; tick(); }
       requestAnimationFrame(loop); }; loop(); },
   /* type a phrase exactly */
   async type(s){ const P = s.phrase; let t = ''; html(`<div id="prompt">${s.title||'Type this to turn off your alarm'}</div><div id="sub">${P}</div><div id="typed"></div><div id="kb"></div>`);
     const kb = $('kb'); kb.style.display='flex'; ['qwertyuiop','asdfghjkl','zxcvbnm'].forEach(r => { const d = document.createElement('div'); [...r].forEach(ch => { const b = document.createElement('button'); b.textContent = ch; b.onclick = () => key(ch); d.appendChild(b); }); kb.appendChild(d); });
     const d = document.createElement('div'); const sp = document.createElement('button'); sp.className='wide'; sp.textContent='space'; sp.onclick=()=>key(' '); const bk = document.createElement('button'); bk.textContent='⌫'; bk.onclick=()=>{ t=t.slice(0,-1); upd(); }; d.append(sp,bk); kb.appendChild(d);
     const upd = () => { $('typed').textContent = t; if (t.toLowerCase() === P.toLowerCase()){ beep(); $('typed').style.background='#34c759'; later(next, 700); } };
-    const key = ch => { t += ch; beep(900,.04,.1); upd(); };
+    const key = ch => { if (t.length < P.length) t += P[t.length]; beep(900,.04,.1); upd(); };
+    if (!AUTO){ let idle = 0, lastLen = 0; const iv = setInterval(() => { if (step < 0 || !$('typed') || t.length >= P.length){ clearInterval(iv); return; } if (t.length !== lastLen){ lastLen = t.length; idle = 0; return; } if (++idle >= 10){ t += P[t.length]; lastLen = t.length; upd(); idle = 8; } }, 500); }
     adv = () => { t = P; upd(); };
     if (AUTO) [...P].forEach((ch,i) => later(() => { t += ch; upd(); }, 350 + i*(s.autoMs||220))); },
   /* say the words on beat (Web Speech); words light up as she says them */
@@ -271,7 +272,7 @@ const RUN = {
     rec.onend = () => { if (i < W.length && step >= 0) try { rec.start(); } catch {} };
     try { rec.start(); } catch {}
     /* never stuck: if recognition hasn't moved for 2.2s, light the next word on its own */
-    let lastI = -1, lastMove = performance.now(); const iv = setInterval(() => { if (i >= W.length || step < 0 || !$('words')){ clearInterval(iv); return; } if (i !== lastI){ lastI = i; lastMove = performance.now(); return; } if (performance.now() - lastMove > 2200){ ok(); lastI = i; lastMove = performance.now(); } }, 400); },
+    let lastI = -1, lastMove = performance.now(); const iv = setInterval(() => { if (i >= W.length || step < 0 || !$('words')){ clearInterval(iv); return; } if (i !== lastI){ lastI = i; lastMove = performance.now(); return; } if (performance.now() - lastMove > (s.wordMs||1100)){ ok(); lastI = i; lastMove = performance.now(); } }, 400); },
   /* show / photograph an object (COCO classes via MediaPipe); hidden tap when the class is not detectable */
   async find(s){ if (s.shuffle && !s._sh){ s._sh = 1; html(`<div id="objname" style="top:600px"></div><div id="status" style="top:760px">Finding your object…</div>`); s.shuffle.forEach((n,i) => later(() => { if ($('objname')) $('objname').textContent = n; }, i*320)); later(() => RUN.find(s), s.shuffle.length*320 + 400); return; } s._sh = 0; html(`<div id="objname">${s.object}</div><div id="target"></div><div id="status">${s.hint||'Find this'}</div>`);
     const hit = () => { if (!$('target')) return; $('target').classList.add('hit'); $('status').textContent = s.analyzing || ('Analyzing ' + s.object + '…'); beep(); later(next, 1600); adv = null; };
@@ -301,9 +302,10 @@ const RUN = {
     requestAnimationFrame(loop); },
   /* math problem */
   async math(s){ const a = s.a||8, b = s.b||15, ans = String(a+b); let t = ''; html(`<div id="prompt">${s.title||'Solve problems to turn off your alarm'}</div><div id="mathq">${a} + ${b}</div><div id="typed" style="top:660px;justify-content:center"></div><div id="mathpad"></div>`);
-    const mp = $('mathpad'); ['1','2','3','4','5','6','7','8','9','','0','✓'].forEach(k => { const bt = document.createElement('button'); bt.textContent = k; if (!k) bt.style.visibility='hidden'; bt.onclick = () => { if (k === '✓'){ if (t === ans){ $('typed').style.background='#34c759'; beep(); later(next, 600); } else { t=''; $('typed').textContent=''; } return; } t += k; $('typed').textContent = t; beep(900,.04,.1); }; mp.appendChild(bt); });
+    const mp = $('mathpad'); ['1','2','3','4','5','6','7','8','9','','0','✓'].forEach(k => { const bt = document.createElement('button'); bt.textContent = k; if (!k) bt.style.visibility='hidden'; bt.onclick = () => { if (k === '✓'){ if (t === ans){ $('typed').style.background='#34c759'; beep(); later(next, 600); } else { t=''; $('typed').textContent=''; } return; } if (t.length < ans.length) t += ans[t.length]; $('typed').textContent = t; beep(900,.04,.1); if (t === ans) later(() => { if ($('mathpad') && t === ans){ $('typed').style.background='#34c759'; beep(); later(next, 600); } }, 700); }; mp.appendChild(bt); });
     adv = () => { t = ans; $('typed').textContent = t; $('typed').style.background='#34c759'; later(next, 600); };
-    if (AUTO){ [...ans].forEach((ch,i) => later(() => { t += ch; $('typed').textContent = t; }, 900 + i*500)); later(adv, 900 + ans.length*500 + 400); } },
+    if (AUTO){ [...ans].forEach((ch,i) => later(() => { t += ch; $('typed').textContent = t; }, 900 + i*500)); later(adv, 900 + ans.length*500 + 400); }
+    else { const k0 = step; setTimeout(() => { if (step === k0 && t !== ans){ adv(); } }, s.maxMs||6000); } },
   /* message / interstitial card (e.g. "Wake up right now", "Go to the sink") */
   async card(s){ html(`<div id="prompt" style="top:700px;font-size:84px">${s.text}</div>`); adv = next; later(next, s.ms||1800); },
   /* in-app wake-up screen: 'Time to Wake Up!' + Start Mission */
