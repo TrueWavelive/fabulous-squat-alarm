@@ -293,6 +293,17 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
 .fot{position:absolute;top:500px;left:0;right:0;text-align:center;font-size:46px;font-weight:700}
 .fos{position:absolute;top:1080px;left:0;right:0;text-align:center;font-size:30px;color:rgba(255,255,255,.6)}
 
+/* Get ready countdown (reps/dance) */
+.getready{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:rgba(0,0,0,.38);color:#fff;text-align:center;pointer-events:none}
+.getready .gt{font-size:56px;font-weight:800;letter-spacing:-.5px;text-shadow:0 3px 14px rgba(0,0,0,.5)}
+.getready .gn{font-size:260px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;text-shadow:0 6px 30px rgba(0,0,0,.5)}
+.getready .gs{font-size:30px;font-weight:600;background:rgba(0,0,0,.55);border-radius:30px;padding:12px 26px}
+.sk-push .getready .gn{color:#34c759}
+.sk-wayk .getready{background:rgba(255,255,255,.28);color:#111}
+.sk-wayk .getready .gt,.sk-wayk .getready .gn{text-shadow:0 2px 12px rgba(255,255,255,.6)}
+.sk-wayk .getready .gn{color:#ff8a00}
+.sk-wayk .getready .gs{background:#111;color:#fff}
+
 </style></head><body>
 <div id="setup" role="dialog" aria-label="Before filming"><div class="box"><b>Before filming</b><ol><li>Tap Share, then Add to Home Screen.</li><li>Open Fabulous from your home screen.</li><li>Do one practice run and tap Allow for camera and microphone.</li></ol><button id="setupok" type="button">Got it</button></div></div>
 <div id="stage">
@@ -460,6 +471,12 @@ function PG(){ const ms = C.steps.filter(x => x.type !== 'card' && x.type !== 'i
 const NOTES = '<div class="notes"><span style="left:180px;top:20px">♪</span><span style="left:300px;top:110px">♫</span><span style="right:200px;top:30px">♪</span><span style="right:120px;top:150px">♫</span><span style="left:110px;top:170px">♪</span></div>';
 const FAB = () => `<span class="brandmini"><img src="${LOGO}" alt="">Fabulous</span>`;
 function bigOk(){ const b = $('bigok'); if (b){ b.style.display = 'flex'; } }
+/* 3-second "Get ready" before reps/dance start counting (Manav 1 Dec): lets a solo creator tap Start and step back into frame. Camera live underneath, pose model warming; no counting or taps until it ends. */
+async function getReady(){ const k = step; const card = $('card'), tap = card.onpointerdown, a = adv; card.onpointerdown = null; adv = null;
+  poseModel().catch(() => {});
+  const o = document.createElement('div'); o.className = 'getready'; o.innerHTML = '<div class="gt">Get ready</div><div class="gn" id="gn">3</div><div class="gs">Step back so your whole body is in view</div>'; $('m').appendChild(o);
+  for (const n of [3,2,1]){ if (step !== k) break; $('gn').textContent = n; beep(880,.05,.12); await new Promise(r => setTimeout(r, 1000)); }
+  o.remove(); if (step !== k) return false; card.onpointerdown = tap; adv = a; return true; }
 
 const RUN = {
   /* squats / sit-ups / push-ups: count reps with pose */
@@ -469,7 +486,8 @@ const RUN = {
     const add = () => { if (n >= N) return; n++; beep(); $('big').textContent = `${Math.min(n,N)}/${N}`; if ($('rn')) $('rn').textContent = Math.min(n,N); if ($('hint')) $('hint').textContent = n >= N-1 ? '↓ LAST ONE' : (n % 2 ? '↓ GO LOWER' : '↓ SQUAT DOWN'); if (n >= N){ if (SK === 'push') $('big').innerHTML = '<span style="display:inline-flex;width:150px;height:150px;border-radius:50%;background:#34c759;align-items:center;justify-content:center">'+OKSVG.replace('<svg','<svg width="96" height="96"')+'</span>'; later(next, 500); } };
     adv = add; $('card').onpointerdown = add;   /* like the squat demo: a tap on the camera card adds a rep if tracking misses */
     if (AUTO){ if (FAKE) startCam('user'); fakeTicks(N, s.autoMs||600, add); return; }
-    if (!(await startCam('user'))){ $('status').textContent = 'Keep going'; const iv = setInterval(() => { if (n >= N || step < 0){ clearInterval(iv); return; } add(); }, 1500); return; }
+    const camOk = await startCam('user'); if (!(await getReady())) return;
+    if (!camOk){ $('status').textContent = 'Keep going'; const iv = setInterval(() => { if (n >= N || step < 0){ clearInterval(iv); return; } add(); }, 1500); return; }
     $('status').textContent = 'Loading…';
     try { const P = await poseModel(); $('status').textContent = s.hint||'Keep your whole body in the frame';
       let down = false, lastTs = -1, smooth = null, hipS = null, standHip = null, standLeg = null, mot = 0, lastRep = performance.now(), lastFb = 0; MPREV = null; running = true;
@@ -504,7 +522,8 @@ const RUN = {
   async dance(s){ const N = s.seconds||10; let left = N; MV('full'); html(`${SK === 'push' ? '<div class="dl">DANCE</div>' : ''}<svg id="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="7"/><circle id="arc" cx="50" cy="50" r="44" fill="none" stroke="#34c759" stroke-width="7" stroke-linecap="round" transform="rotate(-90 50 50)" stroke-dasharray="276.5" stroke-dashoffset="0"/><text id="sec" x="50" y="62" text-anchor="middle" font-size="34" font-weight="700" fill="#fff">${N}</text></svg><div id="status">${s.hint||'Move more to fill the ring!'}</div>${SK === 'push' ? '<div class="flip">⟲</div>' : ''}`);
     const tick = () => { if (left <= 0) return; left = Math.max(0, left-1); $('sec').textContent = left; $('arc').setAttribute('stroke-dashoffset', 276.5*(1-left/N)); beep(1100,.06,.15); if (left <= 0){ running = false; if (SK === 'push'){ $('ring').innerHTML = '<circle cx="50" cy="50" r="30" fill="#34c759"/><path d="M38 51l8 8 16-17" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'; $('ring').style.background = 'none'; } later(next, 600); } };
     adv = tick; if (AUTO){ if (FAKE) startCam('user'); fakeTicks(N, 900, tick); return; }
-    if (!(await startCam('user'))){ $('status').textContent = 'Keep dancing'; fakeTicks(N, 1000, tick); return; }
+    const camOk = await startCam('user'); if (!(await getReady())) return;
+    if (!camOk){ $('status').textContent = 'Keep dancing'; fakeTicks(N, 1000, tick); return; }
     $('card').onpointerdown = tick; let P = null; try { P = await poseModel(); } catch { P = null; }
     let last=null, energy=0, mot=0, t0=performance.now(), lastTs=-1; MPREV = null; running = true;
     const loop = () => { if (!running) return; const now = performance.now(); if (video.readyState < 2 || now === lastTs){ requestAnimationFrame(loop); return; } lastTs = now;
