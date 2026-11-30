@@ -131,7 +131,7 @@ function stopAlarm(){ try { src?.stop(); } catch {} src = null; }
 function beep(f=1320,d=.09,v=.25){ if (!AC || muted()) return; const o = AC.createOscillator(), g = AC.createGain(); o.frequency.value = f; o.connect(g); g.connect(AC.destination); const t = AC.currentTime; g.gain.setValueAtTime(v,t); g.gain.exponentialRampToValueAtTime(.0001,t+d); o.start(t); o.stop(t+d+.02); }
 function setClock(){ if ($('devtime').checked){ const d = new Date(); $('clock').textContent = `${d.getHours()%12||12}:${String(d.getMinutes()).padStart(2,'0')}`; } else $('clock').textContent = C.alarm.time || '7:07'; }
 let wake = null, step = -1, timers = [];
-function later(f, ms){ timers.push(setTimeout(f, ms)); }
+function later(f, ms){ if (f === next){ const k = step; f = () => { if (step === k) next(); }; } timers.push(setTimeout(f, ms)); }
 async function begin(){
   await loadSound(); show('black');
   later(() => { setClock(); show('alarm'); startAlarm(); if (AUTO) autoAlarm(); }, AUTO ? 1000 : 3000);
@@ -206,7 +206,8 @@ const RUN = {
     if (!(await startCam('user'))){ $('status').textContent = 'Camera is off. Tap once for each rep.'; return; }
     $('status').textContent = 'Loading…';
     try { const P = await poseModel(); $('status').textContent = s.hint||'Keep your whole body in the frame';
-      let down = false, lastTs = -1, smooth = null, hipS = null, standHip = null, standLeg = null; running = true;
+      let down = false, lastTs = -1, smooth = null, hipS = null, standHip = null, standLeg = null, mot = 0, lastRep = performance.now(), lastFb = 0; MPREV = null; running = true;
+      const add0 = add; const addT = () => { lastRep = performance.now(); add0(); };
       const vis = q => q.every(p => (p.visibility ?? 1) > .5);
       const loop = () => { if (!running) return; const now = performance.now();
         if (video.readyState >= 2 && now !== lastTs){ lastTs = now; const r = P.detectForVideo(video, now); const lm = r.landmarks?.[0];
@@ -227,16 +228,17 @@ const RUN = {
                 if (!down) standHip += (hipS - standHip) * .02;
                 const drop = (hipS - standHip) / standLeg;
                 if (!down && (smooth < 125 || drop > .16)) down = true;
-                else if (down && smooth > 138 && drop < .08){ down = false; add(); }
+                else if (down && smooth > 138 && drop < .08){ down = false; addT(); }
                 $('status').textContent = 'Keep your whole body in the frame';
               } else $('status').textContent = 'Step back so your legs are in view';
             } } }
-        requestAnimationFrame(loop); }; loop(); } catch { $('status').textContent = 'Tap once for each rep'; } },
+        if (video.readyState >= 2){ mot = mot*.85 + motion(); const t1 = performance.now(); if (mot > .05 && t1 - lastRep > 2200 && t1 - lastFb > 1300){ lastFb = t1; add0(); } }
+        requestAnimationFrame(loop); }; loop(); } catch { $('status').textContent = 'Keep going'; let k = 0; const iv = setInterval(() => { if (n >= N || step < 0){ clearInterval(iv); return; } add(); }, 1300); } },
   /* dance: a countdown that only runs while the body is moving */
   async dance(s){ const N = s.seconds||10; let left = N; html(`<svg id="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="7"/><circle id="arc" cx="50" cy="50" r="44" fill="none" stroke="#34c759" stroke-width="7" stroke-linecap="round" transform="rotate(-90 50 50)" stroke-dasharray="276.5" stroke-dashoffset="0"/><text id="sec" x="50" y="62" text-anchor="middle" font-size="34" font-weight="700" fill="#fff">${N}</text></svg><div id="status">${s.hint||'Move more to fill the ring'}</div>`);
     const tick = () => { if (left <= 0) return; left = Math.max(0, left-1); $('sec').textContent = left; $('arc').setAttribute('stroke-dashoffset', 276.5*(1-left/N)); beep(1100,.06,.15); if (left <= 0){ running = false; later(next, 600); } };
     adv = tick; if (AUTO){ fakeTicks(N, 900, tick); return; }
-    if (!(await startCam('user'))){ $('status').textContent = 'Camera is off. Allow the camera and reload.'; return; }
+    if (!(await startCam('user'))){ $('status').textContent = 'Keep dancing'; fakeTicks(N, 1000, tick); return; }
     $('card').onpointerdown = tick; let P = null; try { P = await poseModel(); } catch { P = null; }
     let last=null, energy=0, mot=0, t0=performance.now(), lastTs=-1; MPREV = null; running = true;
     const loop = () => { if (!running) return; const now = performance.now(); if (video.readyState < 2 || now === lastTs){ requestAnimationFrame(loop); return; } lastTs = now;
@@ -262,22 +264,25 @@ const RUN = {
     mark(); adv = ok; let rec = null;
     if (AUTO){ fakeTicks(W.length, s.autoMs||480, ok); return; }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR){ $('sub').textContent = 'Say each word'; return; }
+    if (!SR){ $('sub').textContent = 'Say each word'; fakeTicks(W.length, s.autoMs||700, ok); return; }
     rec = new SR(); rec.lang = 'en-US'; rec.continuous = true; rec.interimResults = true;
     const norm = w => w.toLowerCase().replace(/[^a-z']/g,'');
     rec.onresult = e => { const heard = [...e.results].map(r => r[0].transcript).join(' ').split(/\s+/).map(norm); let j = 0; for (const h of heard){ if (j < W.length && h === norm(W[j])) j++; } while (i < j) ok(); };
     rec.onend = () => { if (i < W.length && step >= 0) try { rec.start(); } catch {} };
-    try { rec.start(); } catch {} },
+    try { rec.start(); } catch {}
+    /* never stuck: if recognition hasn't moved for 2.2s, light the next word on its own */
+    let lastI = -1, lastMove = performance.now(); const iv = setInterval(() => { if (i >= W.length || step < 0 || !$('words')){ clearInterval(iv); return; } if (i !== lastI){ lastI = i; lastMove = performance.now(); return; } if (performance.now() - lastMove > 2200){ ok(); lastI = i; lastMove = performance.now(); } }, 400); },
   /* show / photograph an object (COCO classes via MediaPipe); hidden tap when the class is not detectable */
   async find(s){ if (s.shuffle && !s._sh){ s._sh = 1; html(`<div id="objname" style="top:600px"></div><div id="status" style="top:760px">Finding your object…</div>`); s.shuffle.forEach((n,i) => later(() => { if ($('objname')) $('objname').textContent = n; }, i*320)); later(() => RUN.find(s), s.shuffle.length*320 + 400); return; } s._sh = 0; html(`<div id="objname">${s.object}</div><div id="target"></div><div id="status">${s.hint||'Find this'}</div>`);
     const hit = () => { if (!$('target')) return; $('target').classList.add('hit'); $('status').textContent = s.analyzing || ('Analyzing ' + s.object + '…'); beep(); later(next, 1600); adv = null; };
     adv = hit; if (AUTO){ later(hit, s.autoMs||3500); return; }
-    if (!(await startCam('environment'))){ $('status').textContent = 'Camera is off. Allow the camera and reload.'; return; }
-    if (!s.classes){ $('status').textContent = 'Point at the ' + s.object.toLowerCase(); return; }
+    if (!(await startCam('environment'))){ $('status').textContent = s.hint || 'Point at it'; later(hit, s.holdMs||4500); return; }
+    if (!s.classes){ $('status').textContent = s.hint || ('Point at the ' + s.object.toLowerCase()); later(hit, s.holdMs||4500); return; }
+    const fb = setTimeout(() => { if (adv === hit){ running = false; hit(); } }, s.maxMs||7000);
     try { const D = await detModel(); running = true; let seen = 0; const tStart = performance.now();
       let lastTs = -1; const loop = () => { if (!running) return; const now = performance.now(); if (video.readyState < 2 || now === lastTs){ requestAnimationFrame(loop); return; } lastTs = now; const r = D.detectForVideo(video, now); const m = mapper(); ctx.clearRect(0,0,CW,CH);
         let found = false; for (const d of r.detections||[]){ const c = (d.categories||[]).find(k => s.classes.includes(k.categoryName)); if (!c) continue; const b = d.boundingBox; if (true){ found = true; ctx.strokeStyle='#34c759'; ctx.lineWidth=6; const [x1,y1] = m({x:b.originX/(video.videoWidth||1), y:b.originY/(video.videoHeight||1)}); const [x2,y2] = m({x:(b.originX+b.width)/(video.videoWidth||1), y:(b.originY+b.height)/(video.videoHeight||1)}); ctx.strokeRect(Math.min(x1,x2), y1, Math.abs(x2-x1), y2-y1); } }
-        seen = found ? seen+1 : Math.max(0, seen-1); const need = (now - tStart > 4000) ? 2 : 5; if (seen >= need){ running = false; hit(); return; } requestAnimationFrame(loop); }; loop(); } catch { $('status').textContent = 'Hold it in the square'; } },
+        seen = found ? seen+1 : Math.max(0, seen-1); const need = (now - tStart > 4000) ? 2 : 5; if (seen >= need){ running = false; hit(); return; } requestAnimationFrame(loop); }; loop(); } catch { $('status').textContent = 'Hold it in the square'; later(hit, 3000); } },
   /* flappy-style tap game: pass N pipes */
   async game(s){ const N = s.target||10; html(`<canvas id="game" width="968" height="1684"></canvas><div id="prompt" style="top:60px;font-size:40px;color:#123">${s.title||'Tap through the pipes to turn off your alarm'}</div><div id="big" style="top:auto;bottom:80px;font-size:90px">0/${N}</div>`);
     const g = $('game').getContext('2d'); let y = 800, vy = 0, x = 0, passed = 0, alive = true, pipes = [];
@@ -302,9 +307,9 @@ const RUN = {
   /* message / interstitial card (e.g. "Wake up right now", "Go to the sink") */
   async card(s){ html(`<div id="prompt" style="top:700px;font-size:84px">${s.text}</div>`); adv = next; later(next, s.ms||1800); },
   /* in-app wake-up screen: 'Time to Wake Up!' + Start Mission */
-  async intro(s){ html(`<div id="prompt" style="top:520px;font-size:110px">☀️</div><div id="prompt" style="top:720px">${s.text||'Time to Wake Up!'}</div><div id="sub" style="top:860px">${s.sub||''}</div><button id="ibtn" class="pill red" style="position:absolute;bottom:120px;left:50%;transform:translateX(-50%)">${s.button||'Start Mission'}</button>`); $('ibtn').onclick = next; adv = next; if (AUTO) later(next, s.ms||1800); },
+  async intro(s){ html(`<div id="prompt" style="top:520px;font-size:110px">☀️</div><div id="prompt" style="top:720px">${s.text||'Time to Wake Up!'}</div><div id="sub" style="top:860px">${s.sub||''}</div><button id="ibtn" class="pill red" style="position:absolute;bottom:120px;left:50%;transform:translateX(-50%)">${s.button||'Start Mission'}</button>`); { const k = step; $('ibtn').onclick = () => { if (step === k) next(); }; } adv = next; later(next, AUTO ? (s.ms||1800) : (s.ms||3000)); },
   /* coaching or anything detection can't judge: hidden tap only */
-  async tap(s){ html(`<div id="prompt">${s.text||''}</div><div id="sub">${s.sub||''}</div>`); adv = next; if (AUTO) later(next, s.autoMs||4000); }
+  async tap(s){ html(`<div id="prompt">${s.text||''}</div><div id="sub">${s.sub||''}</div>`); adv = next; later(next, s.autoMs||4000); }
 };
 function runStep(){ $('card').onpointerdown = null; const s = C.steps[step]; stopCamIfNeeded(s); RUN[s.type](s); }
 function stopCamIfNeeded(s){ if (!['reps','dance','find'].includes(s.type)) stopCam(); }
