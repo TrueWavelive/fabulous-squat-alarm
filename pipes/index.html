@@ -406,12 +406,37 @@ async function startCam(facing){
     stream?.getTracks().forEach(t => t.stop());
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width:{ideal:720}, height:{ideal:1280} }, audio:false });
     video.srcObject = stream; await video.play(); return true;
-  } catch { return false; }
+  } catch (e){ PS.status = 'camera failed'; PS.err = String(e && e.message || e).slice(0, 90); dbg(); return false; }
 }
 function stopCam(){ running = false; stream?.getTracks().forEach(t => t.stop()); stream = null; video.removeAttribute('src'); video.srcObject = null; }
-let V = null; async function vision(){ if (!V){ V = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs'); V.fs = await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'); } return V; }
-let pose = null; async function poseModel(){ const v = await vision(); if (!pose) pose = await v.PoseLandmarker.createFromOptions(v.fs, { baseOptions:{ modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task', delegate:'GPU' }, runningMode:'VIDEO', numPoses:1 }); return pose; }
-let det = null; async function detModel(){ const v = await vision(); if (!det) det = await v.ObjectDetector.createFromOptions(v.fs, { baseOptions:{ modelAssetPath:'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite', delegate:'GPU' }, runningMode:'VIDEO', scoreThreshold:.2, maxResults:8 }); return det; }
+/* NOTE: an ES module namespace is read-only, so the old 'V.fs = ...' threw on every browser and no detector ever loaded; keep the module and fileset in a plain object */
+let V = null; async function vision(){ if (!V){ const m = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs'); const fs = await m.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'); V = { PoseLandmarker: m.PoseLandmarker, ObjectDetector: m.ObjectDetector, fs }; } return V; }
+/* pose model: GPU first; on a create error, a detect error, or no landmarks for 2.5s while frames flow, fall back to CPU lite, then CPU full (iOS Safari / home-screen apps often fail on the GPU delegate) */
+const DBG = new URLSearchParams(location.search).has('debug');
+const PS = window.__POSE = { delegate:'-', model:'-', status:'idle', fps:0, lm:0, hits:0, tries:0, err:'' };
+const POSE_URL = { lite:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task', full:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task' };
+const POSE_ORDER = [['GPU','lite'],['CPU','lite'],['CPU','full']];
+let pose = null, poseIdx = new URLSearchParams(location.search).get('pose') === 'cpu' ? 0 : -1, poseSw = false, poseT0 = 0, fpsN = 0, fpsT = 0, poseTs = 0;
+function dbg(){ if (!DBG) return; let d = document.getElementById('posedbg'); if (!d){ d = document.createElement('div'); d.id = 'posedbg'; d.style.cssText = 'position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 6px);z-index:99;background:rgba(0,0,0,.75);color:#0f0;font:12px/1.35 ui-monospace,monospace;padding:6px 8px;border-radius:6px;pointer-events:none;white-space:pre'; document.body.appendChild(d); } d.textContent = `pose ${PS.status}\ndelegate ${PS.delegate} model ${PS.model}\nfps ${PS.fps} landmarks ${PS.lm} hits ${PS.hits}\ntries ${PS.tries} video ${video.videoWidth}x${video.videoHeight} rs${video.readyState}` + (PS.err ? `\nerr ${PS.err}` : ''); }
+async function nextPose(){ try { pose?.close?.(); } catch {} pose = null; let v; PS.status = 'loading vision'; dbg(); try { v = await vision(); } catch (e){ V = null; PS.status = 'vision failed'; PS.err = String(e && e.message || e).slice(0, 90); dbg(); throw e; }
+  while (++poseIdx < POSE_ORDER.length){ const [dl, m] = POSE_ORDER[poseIdx]; PS.tries++; PS.status = `loading ${m}/${dl}`; dbg();
+    try { pose = await v.PoseLandmarker.createFromOptions(v.fs, { baseOptions:{ modelAssetPath:POSE_URL[m], delegate:dl }, runningMode:'VIDEO', numPoses:1 }); PS.delegate = dl; PS.model = m; PS.status = 'ready'; PS.hits = 0; poseT0 = 0; dbg(); return pose; }
+    catch (e){ PS.err = String(e && e.message || e).slice(0, 90); } }
+  PS.status = 'failed'; dbg(); throw new Error('pose unavailable'); }
+async function poseModel(){ return pose || nextPose(); }
+/* CPU path: hand MediaPipe plain pixels so it never needs WebGL */
+const FC = document.createElement('canvas'), FX = FC.getContext('2d', { willReadFrequently:true });
+function cpuFrame(){ const w = 288, h = Math.round(288 * (video.videoHeight||1280) / (video.videoWidth||720)); if (FC.width !== w || FC.height !== h){ FC.width = w; FC.height = h; } FX.drawImage(video, 0, 0, w, h); return FX.getImageData(0, 0, w, h); }
+function poseSwitch(){ if (poseSw || poseIdx >= POSE_ORDER.length-1) return; poseSw = true; nextPose().catch(() => {}).finally(() => { poseSw = false; }); }
+/* one detection per frame; never throws; returns landmarks or null */
+function poseDetect(now){ if (!pose || poseSw || !video.videoWidth) { dbg(); return null; } let lm = null; const ts = Math.max(now, poseTs + 1); poseTs = ts;
+  try { lm = pose.detectForVideo(PS.delegate === 'CPU' ? cpuFrame() : video, ts).landmarks?.[0] || null; } catch (e){ PS.err = String(e && e.message || e).slice(0, 90); poseSwitch(); return null; }
+  if (!poseT0) poseT0 = now; fpsN++; if (now - fpsT > 1000){ PS.fps = fpsN; fpsN = 0; fpsT = now; }
+  PS.lm = lm ? lm.length : 0; if (lm) PS.hits++;
+  if (!PS.hits && now - poseT0 > 2500) poseSwitch();
+  dbg(); return lm; }
+let det = null; const DS = window.__DET = { delegate:'-', status:'idle', err:'', hits:0 };
+async function detModel(){ if (det) return det; const v = await vision(); for (const dl of ['GPU','CPU']){ DS.status = 'loading '+dl; try { det = await v.ObjectDetector.createFromOptions(v.fs, { baseOptions:{ modelAssetPath:'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite', delegate:dl }, runningMode:'VIDEO', scoreThreshold:.2, maxResults:8 }); DS.delegate = dl; DS.status = 'ready'; return det; } catch (e){ DS.err = String(e && e.message || e).slice(0, 90); } } DS.status = 'failed'; throw new Error('detector unavailable'); }
 const CW = 968, CH = 1684;
 function mapper(){ const vw = video.videoWidth||720, vh = video.videoHeight||1280, s = Math.max(CW/vw, CH/vh), dw = vw*s, dh = vh*s, ox = (CW-dw)/2, oy = (CH-dh)/2, mir = !video.classList.contains('back'); return p => [mir ? CW-(ox+p.x*dw) : ox+p.x*dw, oy+p.y*dh]; }
 /* frame-difference motion meter (works even when pose tracking misses): 0..1 mean change per frame */
@@ -447,7 +472,7 @@ const RUN = {
       const add0 = add; const addT = () => { lastRep = performance.now(); add0(); };
       const vis = q => q.every(p => (p.visibility ?? 1) > .5);
       const loop = () => { if (!running) return; const now = performance.now();
-        if (video.readyState >= 2 && now !== lastTs){ lastTs = now; const r = P.detectForVideo(video, now); const lm = r.landmarks?.[0];
+        if (video.readyState >= 2 && now !== lastTs){ lastTs = now; const lm = poseDetect(now);
           if (lm){ drawPose(lm);
             if (s.joint === 'elbow' || s.joint === 'hip'){
               const a = s.joint==='elbow' ? (angle(lm[11],lm[13],lm[15])+angle(lm[12],lm[14],lm[16]))/2 : (angle(lm[11],lm[23],lm[25])+angle(lm[12],lm[24],lm[26]))/2;
@@ -481,7 +506,7 @@ const RUN = {
     const loop = () => { if (!running) return; const now = performance.now(); if (video.readyState < 2 || now === lastTs){ requestAnimationFrame(loop); return; } lastTs = now;
       /* any movement counts: pose energy OR raw frame-to-frame change, so dancing in dim light or half out of frame still runs the clock */
       mot = mot*.85 + motion();
-      if (P){ try { const r = P.detectForVideo(video, now); const lm = r.landmarks?.[0];
+      if (P){ try { const lm = poseDetect(now);
         if (lm){ drawPose(lm); if (last){ let d=0; for (const i of [13,14,15,16,25,26]) d += Math.hypot(lm[i].x-last[i].x, lm[i].y-last[i].y); energy = energy*.85 + d; } last = lm.map(p=>({x:p.x,y:p.y})); } } catch {} }
       if (now - t0 > 1000 && (energy > .1 || mot > .06)){ t0 = now; tick(); energy *= .5; } else if (now - t0 > 1600){ t0 = now; tick(); }
       requestAnimationFrame(loop); }; loop(); },
