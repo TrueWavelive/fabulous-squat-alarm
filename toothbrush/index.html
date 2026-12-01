@@ -329,7 +329,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
   <button id="skip" type="button" aria-label="next step"></button>
   <div class="lbl">Fabulous mission alarm · preview</div>
 </div>
-<script id="cfg" type="application/json">{"alarm": {"time": "8:21", "label": "Alarm #38", "button": "Object Hunt", "toast": "Object Hunt to turn off your alarm", "absurd": {"text": "I HATE<br>MORNING<br>PEOPLE", "sub": "nice try 🙂", "ms": 2200}, "pill": "orange"}, "steps": [{"type": "intro", "text": "Time to Wake Up!", "sub": "Object Hunt to turn off your alarm", "ms": 1800, "emoji": "🌞"}, {"type": "find", "object": "Toothbrush", "classes": ["toothbrush"], "shuffle": ["Shoe", "Toothbrush"], "hint": "Find a Toothbrush and snap a photo", "analyzing": "Analyzing Toothbrush…"}], "auto": {"ring": 2200}, "skin": "wayk"}</script>
+<script id="cfg" type="application/json">{"alarm": {"time": "8:21", "label": "Alarm #38", "button": "Object Hunt", "toast": "Object Hunt to turn off your alarm", "pill": "orange"}, "steps": [{"type": "intro", "text": "Time to Wake Up!", "sub": "Object Hunt to turn off your alarm", "ms": 1800, "emoji": "🌞"}, {"type": "find", "object": "Toothbrush", "classes": ["toothbrush"], "shuffle": ["Shoe", "Toothbrush"], "hint": "Find a Toothbrush and snap a photo", "analyzing": "Analyzing Toothbrush…"}], "auto": {"ring": 2200}, "skin": "wayk"}</script>
 <script type="module">
 const C = JSON.parse(document.getElementById('cfg').textContent);
 const Q = new URLSearchParams(location.search), AUTO = Q.has('auto'), FAKE = Q.get('fake');

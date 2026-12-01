@@ -329,7 +329,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
   <button id="skip" type="button" aria-label="next step"></button>
   <div class="lbl">Fabulous mission alarm · preview</div>
 </div>
-<script id="cfg" type="application/json">{"alarm": {"time": "12:10", "label": "Alarm", "button": "Start Dancing", "toast": "Dance to turn off your alarm", "unlock": "touchid", "unlockTo": "mission", "absurd": {"text": "I HATE<br>MORNING<br>PEOPLE", "sub": "nice try 🙂", "ms": 2200}, "pill": "blue", "look": "ipad"}, "steps": [{"type": "intro", "text": "Dance to turn off your alarm", "button": "Start Dancing", "ms": 1500, "emoji": "🕺"}, {"type": "dance", "seconds": 12}], "auto": {"ring": 2200}, "skin": "push"}</script>
+<script id="cfg" type="application/json">{"alarm": {"time": "12:10", "label": "Alarm", "button": "Start Dancing", "toast": "Dance to turn off your alarm", "pill": "blue", "look": "ipad"}, "steps": [{"type": "intro", "text": "Dance to turn off your alarm", "button": "Start Dancing", "ms": 1500, "emoji": "🕺"}, {"type": "dance", "seconds": 12}], "auto": {"ring": 2200}, "skin": "push"}</script>
 <script type="module">
 const C = JSON.parse(document.getElementById('cfg').textContent);
 const Q = new URLSearchParams(location.search), AUTO = Q.has('auto'), FAKE = Q.get('fake');

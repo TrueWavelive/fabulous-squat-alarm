@@ -329,7 +329,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
   <button id="skip" type="button" aria-label="next step"></button>
   <div class="lbl">Fabulous mission alarm · preview</div>
 </div>
-<script id="cfg" type="application/json">{"alarm": {"time": "6:52", "label": "Alarm", "button": "Start Dancing", "toast": "Dance for 10 seconds to turn it off", "absurd": {"text": "I HATE<br>MORNING<br>PEOPLE", "sub": "nice try 🙂", "ms": 2200}, "pill": "blue"}, "steps": [{"type": "dance", "seconds": 10, "hint": "Move more to fill the ring"}], "auto": {"ring": 2000}, "skin": "push"}</script>
+<script id="cfg" type="application/json">{"alarm": {"time": "6:52", "label": "Alarm", "button": "Start Dancing", "toast": "Dance for 10 seconds to turn it off", "pill": "blue"}, "steps": [{"type": "dance", "seconds": 10, "hint": "Move more to fill the ring"}], "auto": {"ring": 2000}, "skin": "push"}</script>
 <script type="module">
 const C = JSON.parse(document.getElementById('cfg').textContent);
 const Q = new URLSearchParams(location.search), AUTO = Q.has('auto'), FAKE = Q.get('fake');
